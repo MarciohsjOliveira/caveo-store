@@ -1,0 +1,18 @@
+include: package:very_good_analysis/analysis_options.yaml
+
+linter:
+  rules:
+    avoid_positional_boolean_parameters: true
+    require_trailing_commas: true
+    always_use_package_imports: true
+    prefer_single_quotes: true
+    sort_constructors_first: true
+    public_member_api_docs: false
+    lines_longer_than_80_chars: false
+
+analyzer:
+  errors:
+    public_member_api_docs: ignore
+    lines_longer_than_80_chars: ignore
+    directives_ordering: warning
+    unused_element_parameter: ignore
