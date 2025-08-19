@@ -1,31 +1,73 @@
 name: CI
-
 on:
   push:
-    branches: [ main ]
+    branches: [ main, master ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, master ]
 
 jobs:
   flutter-ci:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
         with:
           channel: stable
 
-      - run: flutter pub get
+      - name: Cache Pub
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.pub-cache
+            .dart_tool
+          key: ${{ runner.os }}-pub-${{ hashFiles('pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-pub-
 
-      # Formatação e lints
-      - run: dart format --set-exit-if-changed .
-      - run: flutter analyze
+      - name: Get dependencies
+        run: flutter pub get
 
-      # Testes + cobertura
-      - run: flutter test --coverage
+      - name: Format (check only)
+        run: dart format --set-exit-if-changed .
 
-      # Artefato de cobertura
-      - uses: actions/upload-artifact@v4
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Run tests with coverage
+        run: flutter test --coverage --test-randomize-ordering-seed random
+
+      - name: Enforce >=90% line coverage (parse lcov.info)
+        shell: bash
+        run: |
+          python - <<'PY'
+          import sys, pathlib
+          p = pathlib.Path('coverage/lcov.info')
+          if not p.exists():
+              sys.exit('coverage/lcov.info not found (did tests run with --coverage?)')
+          total = 0
+          hit = 0
+          for line in p.read_text().splitlines():
+              if line.startswith('DA:'):
+                  try:
+                      _, data = line.split(':', 1)
+                      _, count = data.split(',', 1)
+                      total += 1
+                      if int(count) > 0:
+                          hit += 1
+                  except Exception:
+                      pass
+          pct = (hit / total * 100.0) if total else 0.0
+          print(f'Lines: {hit}/{total} = {pct:.2f}%')
+          if pct < 90.0:
+              sys.exit(1)
+          PY
+
+      - name: Upload coverage artifact
+        uses: actions/upload-artifact@v4
         with:
           name: coverage-lcov
           path: coverage/lcov.info
